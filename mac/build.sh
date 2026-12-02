@@ -2,11 +2,14 @@
 # Builds Kigo.app for macOS into mac/dist, signed with the Developer ID.
 #   mac/build.sh             build mac/dist/Kigo.app
 #   mac/build.sh --install   and replace /Applications/Kigo.app, then start it
-#   mac/build.sh --release   and notarize it into mac/dist/kigo-<version>-macos.zip,
-#                            the universal asset Kigo's updater downloads, plus
-#                            kigo-<version>-macos-{arm64,x86_64}.zip, one architecture
-#                            each, for downloading by hand (KIGO_NOTARY_PROFILE
-#                            names the notarytool keychain profile)
+#   mac/build.sh --release   and notarize it into the release's Mac files:
+#                              kigo-<version>-macos-arm64.dmg      Apple silicon
+#                              kigo-<version>-macos-x86_64.dmg     Intel
+#                              kigo-<version>-macos-universal.dmg  either
+#                              kigo-<version>-macos-universal.zip  what Kigo's
+#                                                                  updater downloads
+#                            (KIGO_NOTARY_PROFILE names the notarytool keychain
+#                            profile)
 set -e
 cd "$(dirname "$0")"
 VERSION=$(tr -d ' \n' < ../VERSION)
@@ -75,17 +78,34 @@ if [ "$1" = "--install" ]; then
 	echo "installed /Applications/Kigo.app"
 fi
 
-# Notarizes app $1 into zip $2: submit, staple, then zip again so the
-# download carries the stapled ticket.
+# Sends $1 (a zip or a disk image) to Apple's notary and waits for its answer.
 notarize() {
-	rm -f "$2"
-	ditto -c -k --keepParent "$1" "$2"
-	xcrun notarytool submit "$2" --keychain-profile "${KIGO_NOTARY_PROFILE:-terminal-cam-notary}" \
-		--wait > "$2.log" 2>&1 || { cat "$2.log"; return 1; }
-	grep -q "status: Accepted" "$2.log" || { cat "$2.log"; return 1; }
-	xcrun stapler staple "$1" > /dev/null
-	rm -f "$2" "$2.log"
-	ditto -c -k --keepParent "$1" "$2"
+	xcrun notarytool submit "$1" --keychain-profile "${KIGO_NOTARY_PROFILE:-terminal-cam-notary}" \
+		--wait > "$1.log" 2>&1 || { cat "$1.log"; return 1; }
+	grep -q "status: Accepted" "$1.log" || { cat "$1.log"; return 1; }
+	rm -f "$1.log"
+}
+
+# Releases app $1 as disk image $2, the download: the app is notarized and
+# stapled first, so the copy dragged out of the image carries its own ticket,
+# then the image (the app beside an Applications shortcut) is signed,
+# notarized and stapled too. With a $3, the stapled app is also zipped there.
+release() {
+	stage="${2%.dmg}.stage"
+	rm -rf "$2" "$2.zip" "$stage" && mkdir -p "$stage" || return 1
+	ditto -c -k --keepParent "$1" "$2.zip" && notarize "$2.zip" || return 1
+	rm -f "$2.zip"
+	xcrun stapler staple "$1" > /dev/null || return 1
+	if [ -n "$3" ]; then
+		rm -f "$3"
+		ditto -c -k --keepParent "$1" "$3" || return 1
+		echo "released $3"
+	fi
+	cp -R "$1" "$stage/Kigo.app" && ln -s /Applications "$stage/Applications" || return 1
+	hdiutil create -quiet -ov -volname Kigo -srcfolder "$stage" -format UDZO "$2" || return 1
+	rm -rf "$stage"
+	codesign --force --timestamp --sign "$IDENTITY" "$2" || return 1
+	notarize "$2" && xcrun stapler staple "$2" > /dev/null || return 1
 	echo "released $2"
 }
 
@@ -97,10 +117,10 @@ if [ "$1" = "--release" ]; then
 		lipo "$APP/Contents/MacOS/Kigo" -thin $arch -output "dist/$arch/Kigo.app/Contents/MacOS/Kigo"
 		codesign --force --options runtime --timestamp --sign "$IDENTITY" "dist/$arch/Kigo.app"
 	done
-	# The three notarize at once (a few minutes each).
-	notarize "$APP" "dist/kigo-$VERSION-macos.zip" & universal=$!
-	notarize dist/arm64/Kigo.app "dist/kigo-$VERSION-macos-arm64.zip" & arm=$!
-	notarize dist/x86_64/Kigo.app "dist/kigo-$VERSION-macos-x86_64.zip" & intel=$!
+	# The three go to the notary at once (two round trips of a few minutes each).
+	release "$APP" "dist/kigo-$VERSION-macos-universal.dmg" "dist/kigo-$VERSION-macos-universal.zip" & universal=$!
+	release dist/arm64/Kigo.app "dist/kigo-$VERSION-macos-arm64.dmg" & arm=$!
+	release dist/x86_64/Kigo.app "dist/kigo-$VERSION-macos-x86_64.dmg" & intel=$!
 	failed=0
 	for job in $universal $arm $intel; do wait $job || failed=1; done
 	[ $failed = 0 ] || { echo "notarization failed" >&2; exit 1; }

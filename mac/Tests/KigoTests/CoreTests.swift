@@ -51,6 +51,17 @@ final class CoreTests: XCTestCase {
 		XCTAssertFalse(Updater.isNewer("0.1.5", than: "0.1.12"))
 	}
 
+	func testUpdateAsset() {
+		let base = "https://github.com/bluevisor/kigo/releases/download/v0.1.23/kigo-0.1.23-"
+		let new = ["macos-arm64.dmg", "macos-universal.dmg", "macos-universal.zip", "linux-any.tar.gz"].map { base + $0 }
+		XCTAssertEqual(Updater.updateAsset(among: new), base + "macos-universal.zip")
+		// Releases up to 0.1.22.
+		let old = ["macos-arm64.zip", "macos-x86_64.zip", "macos.zip", "linux.tar.gz"].map { base + $0 }
+		XCTAssertEqual(Updater.updateAsset(among: old), base + "macos.zip")
+		XCTAssertEqual(Updater.updateAsset(among: old + new), base + "macos-universal.zip")
+		XCTAssertNil(Updater.updateAsset(among: [base + "linux-any.tar.gz", base + "macos-arm64.dmg"]))
+	}
+
 	func testCommands() {
 		XCTAssertEqual(searchCommands("lock", all: true).first?.id, "cmd:lock")
 		XCTAssertEqual(searchCommands("reboot", all: true).first?.id, "cmd:restart")

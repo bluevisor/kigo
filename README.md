@@ -125,16 +125,22 @@ an app showing another computer is in front (Beam, UTM, Screen Sharing,
 Parallels, VMware, Remote Desktop) Kigo lets go of Option+Space, so it opens
 the Kigo on that machine instead.
 
+To install, download the `.dmg` for your Mac from the
+[releases](https://github.com/bluevisor/kigo/releases) (`macos-arm64` for
+Apple silicon, `macos-x86_64` for Intel, `macos-universal` for either), open
+it and drag Kigo into Applications.
+
     mac/build.sh             # mac/dist/Kigo.app, signed with your Developer ID
     mac/build.sh --install   # replace /Applications/Kigo.app and start it
-    mac/build.sh --release   # notarized mac/dist/kigo-<version>-macos.zip (universal),
-                             # plus -macos-arm64.zip and -macos-x86_64.zip
+    mac/build.sh --release   # notarized mac/dist/kigo-<version>-macos-arm64.dmg,
+                             # -macos-x86_64.dmg and -macos-universal.dmg, plus
+                             # -macos-universal.zip for the updater
     cd mac && swift test     # matcher, calculator, links, commands
 
 The panel is a rounded, blurred charcoal surface (near white in light mode)
 with a hairline border and a shadow; the gear in the search bar opens
 settings, where you also pick a theme color. Like the Haiku app it updates
-itself from GitHub releases once a day (`kigo-<version>-macos.zip`, checked
+itself from GitHub releases once a day (`kigo-<version>-macos-universal.zip`, checked
 against this copy's Developer ID team before it's swapped in), or from
 **Check for Updates**. It registers itself as a login item once it runs from
 /Applications. For layout checks without Screen Recording permission,
@@ -152,7 +158,7 @@ Restart, Empty Trash, Toggle Dark Mode, folders), plus the calculator,
 links, `> shell` commands and web search. Alt+Enter shows a file in Files,
 Alt+Shift+C copies its path, Alt+1 … Alt+9 open the Nth result.
 
-    tar xzf kigo-<version>-linux.tar.gz && sh kigo-<version>/install.sh
+    tar xzf kigo-<version>-linux-any.tar.gz && sh kigo-<version>/install.sh
 
 It installs for your user only (`~/.local/share/kigo`, `~/.local/bin/kigo`)
 and needs `python3-gi` and `gir1.2-gtk-3.0`. On GNOME it binds Alt+Space as
@@ -165,8 +171,35 @@ installs an update and the others restart onto it. It updates itself
 from these releases once a day, checking each download against the SHA-256
 GitHub publishes for it.
 
-    linux/build.sh --test    # core tests, then linux/dist/kigo-<version>-linux.tar.gz
-                             # (any arch), plus -linux-arm64 and -linux-amd64 copies
+    linux/build.sh --test    # core tests, then linux/dist/kigo-<version>-linux-any.tar.gz
+                             # (any CPU), plus -linux-arm64 and -linux-x86_64 copies
+
+## Releases
+
+A release is tagged `v<version>` and titled `Kigo <version>`. Its files:
+
+| System | File | Built by |
+|--------|------|----------|
+| Mac, Apple silicon | `kigo-<version>-macos-arm64.dmg` | `mac/build.sh --release` |
+| Mac, Intel | `kigo-<version>-macos-x86_64.dmg` | |
+| Mac, either | `kigo-<version>-macos-universal.dmg` | |
+| Mac updater | `kigo-<version>-macos-universal.zip` | |
+| Linux, x86_64 | `kigo-<version>-linux-x86_64.tar.gz` | `linux/build.sh` |
+| Linux, ARM64 | `kigo-<version>-linux-arm64.tar.gz` | |
+| Linux, any CPU and the updater | `kigo-<version>-linux-any.tar.gz` | |
+| Haiku | `kigo-<version>-<rev>-<arch>.hpkg` (`arm64`, `x86_64`, `x86_gcc2`) | `make package`, `haiku/cross.sh` |
+
+The updaters find their file by the end of its name (`-macos-universal.zip`,
+`-linux-any.tar.gz`, `-<arch>.hpkg`), so keep those. The notes follow one
+layout:
+
+```
+<One sentence: what this release does for the user.>
+
+- **<Change>:** <what it does, in plain words>
+
+**Downloads:** Mac (Apple silicon): `kigo-<version>-macos-arm64.dmg`. Mac (Intel): `kigo-<version>-macos-x86_64.dmg`. Linux: `kigo-<version>-linux-x86_64.tar.gz` (x86_64), `kigo-<version>-linux-arm64.tar.gz` (ARM64). Haiku: the `.hpkg` for your system.
+```
 
 ## License
 

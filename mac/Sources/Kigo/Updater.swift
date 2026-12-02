@@ -1,6 +1,6 @@
 // Over-the-air updates from GitHub releases, like the Haiku app's: once a
 // day (and from Check for Updates) it reads the latest release, downloads
-// kigo-<version>-macos.zip, checks it's signed by the same developer as this
+// kigo-<version>-macos-universal.zip, checks it's signed by the same developer as this
 // copy, swaps it into place and restarts.
 import AppKit
 
@@ -9,7 +9,8 @@ final class Updater {
 
 	private static let latest = URL(string: "https://api.github.com/repos/bluevisor/kigo/releases/latest")!
 	private static let releases = URL(string: "https://github.com/bluevisor/kigo/releases")!
-	private static let assetSuffix = "-macos.zip"
+	/// The universal zip, then the name releases up to 0.1.22 gave it.
+	private static let assetSuffixes = ["-macos-universal.zip", "-macos.zip"]
 	private static let day: TimeInterval = 86400
 
 	private var timer: Timer?
@@ -61,8 +62,8 @@ final class Updater {
 			return
 		}
 		let assets = json["assets"] as? [[String: Any]] ?? []
-		let url = assets.compactMap { $0["browser_download_url"] as? String }
-			.first(where: { $0.hasSuffix(Updater.assetSuffix) }).flatMap(URL.init(string:))
+		let url = Updater.updateAsset(among: assets.compactMap { $0["browser_download_url"] as? String })
+			.flatMap(URL.init(string:))
 		// A development build, or a release without a Mac build: point at the page.
 		guard let url, Bundle.main.bundlePath.hasSuffix(".app"),
 			!Bundle.main.bundlePath.contains("/.build/") else {
@@ -136,6 +137,15 @@ final class Updater {
 		alert.informativeText = text
 		NSApp.activate(ignoringOtherApps: true)
 		alert.runModal()
+	}
+
+	/// The download to install among a release's: the zip, never a `.dmg`
+	/// (those are for people).
+	static func updateAsset(among urls: [String]) -> String? {
+		for suffix in assetSuffixes {
+			if let url = urls.first(where: { $0.hasSuffix(suffix) }) { return url }
+		}
+		return nil
 	}
 
 	/// Whether dotted version `a` is past `b`.

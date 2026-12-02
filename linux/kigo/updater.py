@@ -1,6 +1,6 @@
 """Over-the-air updates from GitHub releases, like the Haiku and Mac apps:
 once a day (and from Check for Updates) it reads the latest release,
-downloads kigo-<version>-linux.tar.gz, checks it against the SHA-256 GitHub
+downloads kigo-<version>-linux-any.tar.gz, checks it against the SHA-256 GitHub
 publishes for it, installs it over this copy and restarts."""
 import fcntl
 import hashlib
@@ -23,7 +23,8 @@ from .setup import WRAPPER, installed
 
 LATEST = "https://api.github.com/repos/bluevisor/kigo/releases/latest"
 RELEASES = "https://github.com/bluevisor/kigo/releases"
-SUFFIX = "-linux.tar.gz"
+# The archive for any CPU, then the name releases up to 0.1.22 gave it.
+SUFFIXES = ("-linux-any.tar.gz", "-linux.tar.gz")
 DAY = 86400
 # The installed copy's version, which another session's Kigo may have updated.
 DISK_VERSION = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")
@@ -43,6 +44,15 @@ def is_newer(a, b):
     x, y = parts(a), parts(b)
     n = max(len(x), len(y))
     return x + [0] * (n - len(x)) > y + [0] * (n - len(y))
+
+
+def pick_asset(assets):
+    """The release asset to install, or None when the release has no Linux build."""
+    for suffix in SUFFIXES:
+        for asset in assets:
+            if asset.get("name", "").endswith(suffix):
+                return asset
+    return None
 
 
 class Updater:
@@ -92,7 +102,7 @@ class Updater:
         version = release.get("tag_name", "").lstrip("v")
         if not version or not is_newer(version, VERSION):
             return self._report(manual, "Kigo is up to date", "Kigo %s is the latest version." % VERSION)
-        asset = next((a for a in release.get("assets", []) if a.get("name", "").endswith(SUFFIX)), None)
+        asset = pick_asset(release.get("assets", []))
         if asset is None or not installed():
             # No Linux build, or a source checkout: point at the release instead.
             if manual:
