@@ -14,6 +14,11 @@ from kigo.model import Result, build_results, section_order  # noqa: E402
 from kigo.files import FileIndex  # noqa: E402
 from kigo.prefs import Prefs  # noqa: E402
 
+try:  # the updater needs GTK's bindings, which a build machine may lack
+    from kigo.updater import pick_asset  # noqa: E402
+except ImportError:
+    pick_asset = None
+
 
 class Apps:
     def __init__(self, names):
@@ -122,6 +127,18 @@ class CoreTests(unittest.TestCase):
             finally:
                 files.MAX_ENTRIES = cap
             self.assertTrue(any(p.endswith("/src/temino") for _, p in index.entries))
+
+    @unittest.skipIf(pick_asset is None, "needs python3-gi")
+    def test_update_asset(self):
+        def named(*names):
+            return [{"name": "kigo-0.1.23-" + n} for n in names]
+        new = named("linux-arm64.tar.gz", "linux-x86_64.tar.gz", "linux-any.tar.gz", "macos-universal.zip")
+        self.assertEqual(pick_asset(new)["name"], "kigo-0.1.23-linux-any.tar.gz")
+        # Releases up to 0.1.22.
+        old = named("linux-amd64.tar.gz", "linux-arm64.tar.gz", "linux.tar.gz")
+        self.assertEqual(pick_asset(old)["name"], "kigo-0.1.23-linux.tar.gz")
+        self.assertEqual(pick_asset(old + new)["name"], "kigo-0.1.23-linux-any.tar.gz")
+        self.assertIsNone(pick_asset(named("macos-universal.zip", "1-arm64.hpkg")))
 
 
 if __name__ == "__main__":
