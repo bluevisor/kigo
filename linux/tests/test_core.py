@@ -124,5 +124,36 @@ class CoreTests(unittest.TestCase):
             self.assertTrue(any(p.endswith("/src/temino") for _, p in index.entries))
 
 
+class CuteFishTests(unittest.TestCase):
+    def test_detects_cutefish_only(self):
+        from kigo import cutefish
+        self.assertTrue(cutefish.active({"XDG_CURRENT_DESKTOP": "Cutefish"}))
+        self.assertTrue(cutefish.active({"XDG_CURRENT_DESKTOP": "foo:CUTEFISH"}))
+        self.assertFalse(cutefish.active({"XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}))
+        self.assertFalse(cutefish.active({}))
+
+    def test_reads_services_conf(self):
+        from kigo import cutefish
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "services.conf")
+            with open(path, "w") as f:
+                f.write("[Appearance]\nDarkMode=true\nAccentColor=2\nFont=Inter\n"
+                        "UserWallpapers=@Invalid()\n\n[SoftwareUpdate]\nLastCheck=1\n")
+            self.assertEqual(cutefish.appearance(path),
+                             {"dark": True, "accent": "#35BF56", "font": "Inter", "font_size": 9.0,
+                              "icon_theme": "Cutefish"})
+            missing = cutefish.appearance(os.path.join(tmp, "none.conf"))
+            self.assertEqual((missing["dark"], missing["accent"], missing["font"]), (False, "#1A76FF", "Inter"))
+
+    def test_mac_glyphs(self):
+        from kigo.cutefish import shortcut_label
+        self.assertEqual(shortcut_label("Ctrl+,"), "\u2318,")
+        self.assertEqual(shortcut_label("Alt+Space"), "\u2325Space")
+        self.assertEqual(shortcut_label("Ctrl+Shift+C"), "\u21e7\u2318C")
+        self.assertEqual(shortcut_label("Alt+Ctrl+Q"), "\u2325\u2318Q")
+        self.assertEqual(shortcut_label("Super+Space"), "Super+Space")
+        self.assertEqual(shortcut_label("Esc"), "Esc")
+
+
 if __name__ == "__main__":
     unittest.main()
