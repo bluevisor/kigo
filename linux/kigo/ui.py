@@ -8,13 +8,13 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import VERSION  # noqa: E402
+from . import VERSION, cutefish  # noqa: E402
 from .ki_glyph import KI_GLYPH  # noqa: E402
 from .commands import reveal  # noqa: E402
 from .model import build_results, file_result  # noqa: E402
 from .prefs import SHORTCUTS, SIZES, THEMES, WEB_SEARCH  # noqa: E402
 
-MARGIN = 24        # room around the panel for its shadow
+MARGIN = 24        # room around the panel for its shadow (none on CuteFish)
 ICON = 28
 
 
@@ -23,18 +23,38 @@ def _rgba(hex_color, alpha):
     return "rgba(%d,%d,%d,%.2f)" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), alpha)
 
 
-def css(dark, theme, scale):
+def css(dark, theme, scale, font=None):
+    """font: CuteFish's UI font, for its look: the window is the panel (the
+    compositor rounds it at 14 px and draws its outline and shadow), with
+    CuteFish's neutral greys and smaller radii to match."""
     s = lambda px: "%dpx" % round(px * scale)  # noqa: E731
     fg, dim, faint = ("#f2f2f2", "rgba(242,242,242,0.62)", "rgba(242,242,242,0.40)") if dark else \
         ("#1d1d1f", "rgba(29,29,31,0.62)", "rgba(29,29,31,0.42)")
     line = "rgba(255,255,255,0.10)" if dark else "rgba(0,0,0,0.10)"
-    return """
+    if font:
+        frame = """
+window.kigo { background-color: %(bg)s; font-family: "%(font)s"; }
+.panel { background: none; color: %(fg)s; border: none; border-radius: 0; box-shadow: none; }
+row.result:selected { color: %(fg)s; }
+""" % dict(bg="#2c2c2d" if dark else "#ffffff", fg=fg, font=font.replace('"', ""))
+        row_radius, card_radius = s(8), s(10)
+        card = "rgba(255,255,255,0.05)" if dark else "rgba(0,0,0,0.035)"
+        card_edge = "transparent"
+        line = "rgba(255,255,255,0.08)" if dark else "rgba(0,0,0,0.08)"
+    else:
+        frame = """
 window.kigo { background-color: transparent; }
 .panel {
   background-color: %(bg)s; color: %(fg)s;
   border: 1px solid %(border)s; border-radius: %(r)s;
   box-shadow: 0 10px 28px rgba(0,0,0,0.42), 0 0 0 0.5px rgba(0,0,0,0.25);
 }
+""" % dict(bg="rgba(28,28,30,0.94)" if dark else "rgba(248,248,248,0.95)",
+           border="rgba(255,255,255,0.16)" if dark else "rgba(0,0,0,0.16)", fg=fg, r=s(16))
+        row_radius, card_radius = s(10), s(12)
+        card = "rgba(255,255,255,0.035)" if dark else "rgba(0,0,0,0.03)"
+        card_edge = "rgba(255,255,255,0.11)" if dark else "rgba(0,0,0,0.10)"
+    return frame + """
 .panel label { color: %(fg)s; }
 .panel .dim { color: %(dim)s; }
 .panel .faint { color: %(faint)s; }
@@ -47,7 +67,7 @@ entry.query selection { background-color: %(theme_soft)s; }
 .line { background-color: %(line)s; min-height: 1px; }
 list.results, list.results row { background: none; }
 list.results { padding: %(p6)s %(p10)s; }
-row.result { min-height: %(row)s; padding: 0 %(p12)s; border-radius: %(p10)s; border: 1px solid transparent; }
+row.result { min-height: %(row)s; padding: 0 %(p12)s; border-radius: %(row_radius)s; border: 1px solid transparent; }
 row.result:selected { background-color: %(theme_soft)s; border-color: %(theme_edge)s; }
 row.result:selected label { color: %(fg)s; }
 row.result .title { font-size: %(f14)s; }
@@ -66,7 +86,7 @@ button.flat-icon:hover { color: %(fg)s; }
 .settings-title { font-size: %(f18)s; font-weight: bold; }
 .settings { padding: 0 %(p16)s %(p16)s %(p16)s; }
 .settings-section { font-size: %(f13)s; font-weight: 500; color: %(dim)s; padding: %(p14)s %(p4)s %(p6)s %(p4)s; }
-.card { background-color: %(card)s; border: 1px solid %(card_edge)s; border-radius: %(p12)s; padding: 0 %(p14)s; }
+.card { background-color: %(card)s; border: 1px solid %(card_edge)s; border-radius: %(card_radius)s; padding: 0 %(p14)s; }
 .card .row { min-height: %(p52)s; padding: %(p8)s 0; }
 .card .row-title { font-size: %(f13)s; font-weight: 500; }
 .card .row-subtitle { font-size: %(f11)s; }
@@ -78,18 +98,15 @@ button.swatch { padding: 0; min-width: %(p20)s; min-height: %(p20)s; border-radi
   border: 2px solid transparent; box-shadow: none; background-image: none; }
 button.swatch.chosen { border-color: %(fg)s; }
 .about { padding: %(p12)s 0; }
-.seal { background-color: %(theme_soft)s; border: 1px solid %(theme_edge)s; border-radius: %(p12)s; }
+.seal { background-color: %(theme_soft)s; border: 1px solid %(theme_edge)s; border-radius: %(card_radius)s; }
 .about-name { font-size: %(f15)s; font-weight: 600; }
 .about .row-subtitle { font-size: %(f11)s; }
 """ % dict(
-        bg="rgba(28,28,30,0.94)" if dark else "rgba(248,248,248,0.95)",
-        border="rgba(255,255,255,0.16)" if dark else "rgba(0,0,0,0.16)",
         fg=fg, dim=dim, faint=faint, line=line, theme=theme,
         theme_soft=_rgba(theme, 0.17), theme_edge=_rgba(theme, 0.42),
         keycap="rgba(255,255,255,0.08)" if dark else "rgba(0,0,0,0.06)",
-        card="rgba(255,255,255,0.035)" if dark else "rgba(0,0,0,0.03)",
-        card_edge="rgba(255,255,255,0.11)" if dark else "rgba(0,0,0,0.10)",
-        r=s(16), field=s(56), row=s(40), footer=s(38),
+        card=card, card_edge=card_edge, row_radius=row_radius, card_radius=card_radius,
+        field=s(56), row=s(40), footer=s(38),
         f11=s(11), f12=s(12), f13=s(13), f14=s(14), f15=s(15), f18=s(18), f21=s(21),
         p1=s(1), p2=s(2), p4=s(4), p5=s(5), p6=s(6), p8=s(8), p10=s(10), p12=s(12), p14=s(14), p16=s(16),
         p20=s(20), p52=s(52),
@@ -162,6 +179,10 @@ class Launcher(Gtk.Window):
         self.search_serial = 0
         self.settings_open = False
         self.shown_at = 0
+        # On CuteFish the compositor rounds, outlines and shadows the window
+        # itself, so the window is the panel: no margin, no shadow of its own.
+        self.cutefish = cutefish.active()
+        self.margin = 0 if self.cutefish else MARGIN
 
         self.set_decorated(False)
         self.set_resizable(False)
@@ -173,7 +194,7 @@ class Launcher(Gtk.Window):
         self.get_style_context().add_class("kigo")
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
-        if visual is not None and screen.is_composited():
+        if visual is not None and screen.is_composited() and not self.cutefish:
             self.set_visual(visual)
             self.set_app_paintable(True)
 
@@ -183,6 +204,10 @@ class Launcher(Gtk.Window):
             "org.gnome.desktop.interface") else None
         if self.interface is not None:
             self.interface.connect("changed", lambda *_: self.apply_style())
+        self.hints = None
+        if self.cutefish:
+            self.hints = cutefish.WindowHints(self.get_display())
+            cutefish.watch(self.on_cutefish_changed)
 
         self.connect("key-press-event", self.on_key)
         self.connect("focus-out-event", self.on_focus_out)
@@ -198,10 +223,11 @@ class Launcher(Gtk.Window):
         scale = self.prefs.scale
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.panel.get_style_context().add_class("panel")
-        self.panel.set_margin_start(MARGIN)
-        self.panel.set_margin_end(MARGIN)
-        self.panel.set_margin_top(MARGIN // 2)
-        self.panel.set_margin_bottom(MARGIN + 8)
+        margin = self.margin
+        self.panel.set_margin_start(margin)
+        self.panel.set_margin_end(margin)
+        self.panel.set_margin_top(margin // 2)
+        self.panel.set_margin_bottom(margin + 8 if margin else 0)
         self.panel.set_size_request(round(680 * scale), -1)
         self.add(self.panel)
 
@@ -233,14 +259,17 @@ class Launcher(Gtk.Window):
         self.entry.set_placeholder_text("Search apps, files, and commands")
         self.entry.connect("changed", self.on_query_changed)
         header.pack_start(self.entry, True, True, 0)
-        gear = Gtk.Button.new_from_icon_name("emblem-system-symbolic", Gtk.IconSize.BUTTON)
+        # Newer Adwaita and CuteFish's theme have no emblem-system: fall back.
+        gear = Gtk.Button()
+        gear.set_image(Gtk.Image.new_from_gicon(Gio.ThemedIcon.new_from_names(
+            ["emblem-system-symbolic", "preferences-system-symbolic", "open-menu-symbolic"]), Gtk.IconSize.BUTTON))
         gear.get_style_context().add_class("flat-icon")
         gear.set_relief(Gtk.ReliefStyle.NONE)
-        gear.set_tooltip_text("Settings (Alt+,)")
+        gear.set_tooltip_text("Settings (%s)" % self.keys("Alt+,"))
         gear.set_can_focus(False)
         gear.connect("clicked", lambda *_: self.open_settings())
         header.pack_start(gear, False, False, 0)
-        header.pack_start(keycap("Alt+,"), False, False, 0)
+        header.pack_start(keycap(self.keys("Alt+,")), False, False, 0)
         page.pack_start(header, False, False, 0)
 
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -310,7 +339,7 @@ class Launcher(Gtk.Window):
                     separator = Gtk.Label(label="|")
                     separator.get_style_context().add_class("faint")
                     box.pack_end(separator, False, False, 6)
-                    hint("Alt+↩", "Show in Files")
+                    hint(self.keys("Alt+↩"), "Show in Files")
         box.show_all()
 
     # Settings page -------------------------------------------------------
@@ -358,7 +387,7 @@ class Launcher(Gtk.Window):
             self._row("Search history", "Forget what you opened; ranking starts over", clear),
         ])
         swatches = Gtk.Box(spacing=round(8 * scale))
-        for index, (name, color) in enumerate(THEMES):
+        for index, (name, color) in enumerate([] if self.cutefish else THEMES):
             swatch = Gtk.Button()
             swatch.get_style_context().add_class("swatch")
             if index == p["theme"]:
@@ -371,7 +400,8 @@ class Launcher(Gtk.Window):
             swatch.connect("clicked", lambda _b, i=index: self.set_pref("theme", i, rebuild=True))
             swatches.pack_start(swatch, False, False, 0)
         self._section(content, "Appearance", [
-            self._row("Theme color", THEMES[p["theme"]][0], swatches),
+            self._row("Theme color", "Your accent color in CuteFish Settings" if self.cutefish
+                      else THEMES[p["theme"]][0], swatches),
             self._row("Size", "Text and rows", self._segmented("size", [n for n, _ in SIZES], rebuild=True)),
         ])
         quit_button = Gtk.Button(label="Quit Kigo")
@@ -385,7 +415,7 @@ class Launcher(Gtk.Window):
         buttons.pack_start(quit_button, False, False, 0)
         self._section(content, "General", [
             self._row("Shortcut", "Opens Kigo from anywhere",
-                      self._segmented("shortcut", [n for n, _ in SHORTCUTS])),
+                      self._segmented("shortcut", [self.keys(n) for n, _ in SHORTCUTS])),
             self._switch("Open at login", "Starts Kigo, hidden, when you log in", "autostart"),
             self._switch("Update automatically", "Installs new versions from GitHub once a day", "updates"),
         ])
@@ -446,7 +476,7 @@ class Launcher(Gtk.Window):
         Gtk.render_frame(area.get_style_context(), cr, 0, 0, width, height)
         side = min(width, height) * 0.74
         x0, y0 = (width - side) / 2, (height - side) / 2
-        h = self.prefs.theme_color.lstrip("#")
+        h = self.accent().lstrip("#")
         cr.set_source_rgb(*(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
         g, i = KI_GLYPH, 0
         point = lambda j: (x0 + g[j] * side, y0 + g[j + 1] * side)  # noqa: E731
@@ -532,7 +562,25 @@ class Launcher(Gtk.Window):
 
     # Style and size -------------------------------------------------------
 
+    def keys(self, text):
+        """A shortcut as Kigo shows it: "Alt+," on Linux, "⌘," on CuteFish,
+        where the Command key reaches apps as Ctrl and Option as Alt (Kigo
+        takes Ctrl or Alt for these), so the Mac's Command glyph fits."""
+        if not self.cutefish:
+            return text
+        command = {"Alt+,": "Ctrl+,", "Alt+↩": "Ctrl+↩"}.get(text, text)
+        return cutefish.shortcut_label(command)
+
+    def accent(self):
+        return cutefish.appearance()["accent"] if self.cutefish else self.prefs.theme_color
+
+    def on_cutefish_changed(self):
+        self.apply_style()
+        self.queue_draw()   # the 季 seal is drawn in the accent
+
     def is_dark(self):
+        if self.cutefish:
+            return cutefish.appearance()["dark"]
         if self.interface is not None:
             keys = self.interface.props.settings_schema.list_keys()
             if "color-scheme" in keys and self.interface.get_string("color-scheme") == "prefer-dark":
@@ -542,8 +590,18 @@ class Launcher(Gtk.Window):
 
     def apply_style(self):
         dark = self.is_dark()
-        Gtk.Settings.get_default().props.gtk_application_prefer_dark_theme = dark
-        self.provider.load_from_data(css(dark, self.prefs.theme_color, self.prefs.scale).encode())
+        settings = Gtk.Settings.get_default()
+        settings.props.gtk_application_prefer_dark_theme = dark
+        font = None
+        if self.cutefish:
+            # GTK 3 on Wayland takes its icons and font from GNOME's settings
+            # (Adwaita, Cantarell), never CuteFish's gtk-3.0/settings.ini:
+            # set CuteFish's here, so results show the dock's icons.
+            look = cutefish.appearance()
+            font = look["font"]
+            settings.props.gtk_icon_theme_name = look["icon_theme"]
+            settings.props.gtk_font_name = "%s %g" % (font, look["font_size"])
+        self.provider.load_from_data(css(dark, self.accent(), self.prefs.scale, font).encode())
 
     def room(self):
         """How tall the list or settings may grow before the screen's bottom."""
@@ -552,7 +610,7 @@ class Launcher(Gtk.Window):
         top = self.workarea.y + self.workarea.height * 0.18
         bottom = self.workarea.y + self.workarea.height - 24
         scale = self.prefs.scale
-        return max(160, int(bottom - top - (56 + 38 + 2) * scale - MARGIN))
+        return max(160, int(bottom - top - (56 + 38 + 2) * scale - self.margin))
 
     def relayout(self):
         room = self.room()
@@ -570,9 +628,15 @@ class Launcher(Gtk.Window):
         _, x, y = seat.get_pointer().get_position()
         monitor = display.get_monitor_at_point(x, y) or display.get_primary_monitor() or display.get_monitor(0)
         self.workarea = monitor.get_workarea()
-        width = round(680 * self.prefs.scale) + 2 * MARGIN
+        area = self.hints.primary_work_area() if self.hints is not None else None
+        if area is not None:
+            # GTK on Wayland only knows the whole monitor; CuteFish says what
+            # its menu bar and dock leave.
+            self.workarea = Gdk.Rectangle()
+            self.workarea.x, self.workarea.y, self.workarea.width, self.workarea.height = area
+        width = round(680 * self.prefs.scale) + 2 * self.margin
         self.move(self.workarea.x + (self.workarea.width - width) // 2,
-                  int(self.workarea.y + self.workarea.height * 0.18) - MARGIN // 2)
+                  int(self.workarea.y + self.workarea.height * 0.18) - self.margin // 2)
 
     def show_launcher(self, settings=False):
         if not self.get_visible():
@@ -588,6 +652,10 @@ class Launcher(Gtk.Window):
         if settings:
             self.open_settings()
         self.show()
+        if self.hints is not None:
+            # Each show maps a new Wayland surface: hint it before its first frame.
+            area = self.workarea
+            self.hints.launcher(self.get_window(), area.x + area.width // 2, area.y + int(area.height * 0.18))
         self.relayout()
         self.shown_at = GLib.get_monotonic_time()
         gdk_window = self.get_window()

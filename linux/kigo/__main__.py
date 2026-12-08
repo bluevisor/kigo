@@ -6,7 +6,13 @@ import threading
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import GLib  # noqa: E402
+
+# Before GTK starts, which would otherwise name the program after argv[0]
+# ("__main__.py"): the name is the window's Wayland app_id and X11 class,
+# which docks match to com.bluevisor.kigo.desktop and its icon.
+GLib.set_prgname("com.bluevisor.kigo")
+from gi.repository import Gio, Gtk  # noqa: E402
 
 from . import ICON_DIRS, VERSION  # noqa: E402
 from .apps import AppIndex, launch  # noqa: E402

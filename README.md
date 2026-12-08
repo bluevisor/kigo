@@ -165,6 +165,14 @@ installs an update and the others restart onto it. It updates itself
 from these releases once a day, checking each download against the SHA-256
 GitHub publishes for it.
 
+On CuteFish (`XDG_CURRENT_DESKTOP=Cutefish`) Kigo takes CuteFish's look:
+its dark mode, accent color, font and icons from CuteFish's settings (live
+as you change them), the window rounded and shadowed by the compositor,
+shortcuts written ⌘, and ⌘↩ (Command reaches apps as Ctrl), and it stays
+out of the dock, opening under the menu bar like Spotlight
+(`cutefish_window_hints_v1`). CuteFish has no custom shortcuts, so Alt+Space
+needs a helper that runs `kigo --toggle`.
+
     linux/build.sh --test    # core tests, then linux/dist/kigo-<version>-linux.tar.gz
                              # (any arch), plus -linux-arm64 and -linux-amd64 copies
 
